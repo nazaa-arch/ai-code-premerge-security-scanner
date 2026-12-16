@@ -1,0 +1,65 @@
+name: Pre-Merge AI Code Security Scan
+
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: write
+
+jobs:
+  premerge-security-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run Pre-Merge Security Scanner (SARIF)
+        id: scan
+        continue-on-error: true
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python -m premerge_scanner . \
+              --diff-base "origin/${{ github.base_ref }}" \
+              --fail-on high \
+              --format sarif \
+              --output premerge-results.sarif
+          else
+            python -m premerge_scanner . \
+              --fail-on high \
+              --format sarif \
+              --output premerge-results.sarif
+          fi
+
+      - name: Generate Markdown PR Summary
+        if: github.event_name == 'pull_request'
+        run: |
+          python -m premerge_scanner . \
+            --diff-base "origin/${{ github.base_ref }}" \
+            --fail-on none \
+            --format markdown \
+            --output premerge-summary.md || true
+          cat premerge-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload SARIF to GitHub Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: premerge-results.sarif
+
+      - name: Enforce Pre-Merge Security Gate
+        if: steps.scan.outcome != 'success'
+        run: |
+          echo "Pre-merge security gate failed: findings at or above threshold detected."
+          exit 1

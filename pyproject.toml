@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-code-premerge-security-scanner"
+version = "0.1.0"
+description = "Pre-merge CI security scanner detecting hallucinated packages, hardcoded secrets, and unsafe patterns in AI-generated code."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = []
+
+[project.scripts]
+premerge-scan = "premerge_scanner.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["premerge_scanner*"]

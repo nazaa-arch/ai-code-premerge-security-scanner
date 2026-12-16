@@ -1,0 +1,19 @@
+{
+  "fail_on": "high",
+  "online": false,
+  "check_undeclared_imports": true,
+  "allowed_packages": [],
+  "ignore_rules": [],
+  "ignore_dirs": [
+    ".git",
+    "__pycache__",
+    ".pytest_cache",
+    ".venv",
+    "venv",
+    "node_modules",
+    ".next",
+    "dist",
+    "build",
+    "out"
+  ]
+}
