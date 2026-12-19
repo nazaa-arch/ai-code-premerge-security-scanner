@@ -1,5 +1,7 @@
 # AI-Generated Code Pre-Merge Security Scanner
 
+[![CI](https://github.com/nazaa-arch/ai-code-premerge-security-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/nazaa-arch/ai-code-premerge-security-scanner/actions/workflows/ci.yml) ![Update](https://img.shields.io/badge/label-update%20%7C%202026--12--19-2ea44f) ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
+
 A zero-dependency Python CLI + GitHub Actions pre-merge gate and TypeScript/Next.js inspection dashboard built to catch security issues commonly introduced by AI coding assistants before pull requests are merged.
 
 ## Why This Exists
