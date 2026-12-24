@@ -1,4 +1,4 @@
-"""Hardcoded secret and credential detection with entropy filtering."""
+"""Hardcoded secret, committed .env, and Shannon-entropy credential detection."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..models import Category, Finding, Severity
+from .suppression import is_line_suppressed
 
 
 @dataclass(frozen=True)
@@ -47,10 +48,10 @@ SECRET_RULES: tuple[SecretRule, ...] = (
     ),
     SecretRule(
         rule_id="SEC-004",
-        title="Google API key detected",
+        title="Google / Gemini API key detected",
         severity=Severity.HIGH,
         pattern=re.compile(r"\b(AIza[0-9A-Za-z\-_]{35})\b"),
-        message="Hardcoded Google API key detected.",
+        message="Hardcoded Google / Gemini API key detected.",
         remediation="Restrict or rotate the key and supply it via runtime environment configuration.",
     ),
     SecretRule(
@@ -79,6 +80,22 @@ SECRET_RULES: tuple[SecretRule, ...] = (
         message="Connection URI includes an embedded username and password.",
         remediation="Load database credentials via environment variables rather than hardcoding URIs.",
     ),
+    SecretRule(
+        rule_id="SEC-009",
+        title="Telegram Bot API token detected",
+        severity=Severity.CRITICAL,
+        pattern=re.compile(r"\b(\d{8,10}:[A-Za-z0-9_-]{35})\b"),
+        message="Hardcoded Telegram Bot token detected in source file.",
+        remediation="Revoke the token via @BotFather and inject TELEGRAM_BOT_TOKEN via environment variables.",
+    ),
+    SecretRule(
+        rule_id="SEC-010",
+        title="WhatsApp / Meta Cloud API Bearer token detected",
+        severity=Severity.CRITICAL,
+        pattern=re.compile(r"\b(EAA[A-Za-z0-9]{40,})\b"),
+        message="Hardcoded Meta / WhatsApp Cloud API access token detected.",
+        remediation="Revoke the Meta access token and load WHATSAPP_ACCESS_TOKEN from a secret manager.",
+    ),
 )
 
 _GENERIC_SECRET_ASSIGN_RE = re.compile(
@@ -104,6 +121,24 @@ _PLACEHOLDER_MARKERS: tuple[str, ...] = (
     "000000",
     "123456",
 )
+
+_ALLOWED_ENV_SUFFIXES: tuple[str, ...] = (
+    ".example",
+    ".sample",
+    ".template",
+    ".dist",
+    ".defaults",
+)
+
+
+def is_committed_env_file(path: Path) -> bool:
+    """Return True if path is a real `.env` file (excluding safe templates like `.env.example`)."""
+    name = path.name.lower()
+    if name == ".env":
+        return True
+    if name.startswith(".env."):
+        return not any(name.endswith(suffix) for suffix in _ALLOWED_ENV_SUFFIXES)
+    return False
 
 
 def shannon_entropy(value: str) -> float:
@@ -134,7 +169,7 @@ def _is_placeholder(value: str) -> bool:
 
 
 class SecretDetector:
-    """Detects hardcoded credentials and high-entropy secret assignments."""
+    """Detects hardcoded credentials, committed .env files, and high-entropy secret assignments."""
 
     def __init__(self, entropy_threshold: float = 3.5) -> None:
         self.entropy_threshold = entropy_threshold
@@ -143,12 +178,33 @@ class SecretDetector:
         findings: list[Finding] = []
         lines = text.splitlines()
 
+        if is_committed_env_file(path):
+            first_line = lines[0] if lines else ""
+            if not is_line_suppressed(first_line, "SEC-011"):
+                findings.append(
+                    Finding(
+                        rule_id="SEC-011",
+                        title="Committed environment file (.env) detected",
+                        category=Category.HARDCODED_SECRET,
+                        severity=Severity.CRITICAL,
+                        file_path=str(path),
+                        line=1,
+                        column=1,
+                        snippet=path.name,
+                        message=f"Sensitive environment file '{path.name}' should not be committed to git.",
+                        remediation="Add '.env' to .gitignore, remove from git index, and commit a sanitized '.env.example' instead.",
+                    )
+                )
+
         for line_no, line in enumerate(lines, start=1):
-            if "premerge-ignore" in line:
-                continue
+            if is_line_suppressed(line):
+                # Check rule-specific suppression per rule below if a scoped tag is used
+                pass
 
             matched_on_line = False
             for rule in SECRET_RULES:
+                if is_line_suppressed(line, rule.rule_id):
+                    continue
                 match = rule.pattern.search(line)
                 if match:
                     raw_secret = match.group(1)
@@ -173,10 +229,14 @@ class SecretDetector:
             if matched_on_line:
                 continue
 
+            if is_line_suppressed(line, "SEC-008"):
+                continue
+
             generic_match = _GENERIC_SECRET_ASSIGN_RE.search(line)
             if generic_match:
                 var_name, candidate = generic_match.group(1), generic_match.group(2)
-                if not _is_placeholder(candidate) and shannon_entropy(candidate) >= self.entropy_threshold:
+                entropy = shannon_entropy(candidate)
+                if not _is_placeholder(candidate) and entropy >= self.entropy_threshold:
                     findings.append(
                         Finding(
                             rule_id="SEC-008",
@@ -187,7 +247,9 @@ class SecretDetector:
                             line=line_no,
                             column=generic_match.start(2) + 1,
                             snippet=f"{var_name}={mask_secret(candidate)}",
-                            message=f"High-entropy string assigned to sensitive identifier '{var_name}'.",
+                            message=(
+                                f"High-entropy string (H={entropy:.2f}) assigned to sensitive identifier '{var_name}'."
+                            ),
                             remediation="Move credentials to environment variables or a secret manager.",
                         )
                     )

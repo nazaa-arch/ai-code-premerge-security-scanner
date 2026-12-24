@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..models import Category, Finding, Severity
+from .suppression import is_line_suppressed
 
 POPULAR_PYPI_PACKAGES: frozenset[str] = frozenset({
     "requests", "urllib3", "httpx", "aiohttp", "flask", "django", "fastapi",
@@ -539,6 +540,8 @@ class PackageDetector:
         seen.add((lower, lineno))
 
         snippet = lines[lineno - 1].strip() if 0 < lineno <= len(lines) else top_pkg
+        if is_line_suppressed(snippet):
+            return
         typo_target = self._find_typosquat_target(norm_raw, POPULAR_PYPI_PACKAGES)
         if typo_target or norm_raw in KNOWN_HALLUCINATED_PACKAGES:
             findings.append(
@@ -587,6 +590,8 @@ class PackageDetector:
                 continue
             line_no = text[: match.start()].count("\n") + 1
             snippet = lines[line_no - 1].strip() if 0 < line_no <= len(lines) else spec
+            if is_line_suppressed(snippet):
+                continue
             findings.append(
                 Finding(
                     rule_id="PKG-008",

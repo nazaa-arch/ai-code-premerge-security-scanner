@@ -1,111 +1,54 @@
 # AI-Generated Code Pre-Merge Security Scanner
 
-[![CI](https://github.com/nazaa-arch/ai-code-premerge-security-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/nazaa-arch/ai-code-premerge-security-scanner/actions/workflows/ci.yml) ![Update](https://img.shields.io/badge/label-update%20%7C%202026--12--19-2ea44f) ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
+[![CI](https://github.com/nazaa-arch/ai-code-premerge-security-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/nazaa-arch/ai-code-premerge-security-scanner/actions/workflows/ci.yml) ![Version](https://img.shields.io/badge/version-0.2.0-blue.svg) ![Update](https://img.shields.io/badge/label-update%20%7C%202026--12--24-2ea44f) ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
 
-A zero-dependency Python CLI + GitHub Actions pre-merge gate and TypeScript/Next.js inspection dashboard built to catch security issues commonly introduced by AI coding assistants before pull requests are merged.
-
-## Why This Exists
-
-Industry reports highlight that ~90% of engineering teams encounter issues in AI-generated code while ~40% lack dedicated pre-merge scanning ([AIGovernance.com](https://aigovernance.com/news/only-37-of-firms-govern-mcp-connections-as-agent-incidents-hit-81)). Coding assistants routinely introduce **hallucinated / slopsquatted dependencies**, **hardcoded credentials**, and **unsafe execution sinks** (e.g., `shell=True`, `pickle.loads`, f-string SQL queries, `eval()`, `dangerouslySetInnerHTML`).
-
-This starter repository provides:
-- **Zero-install Python Standard Library Scanner (`premerge_scanner`)**: Runs immediately with Python 3.11+ (`python -m premerge_scanner`) with zero third-party `pip` dependencies.
-- **GitHub Actions CI Workflow (`.github/workflows/premerge-security-scan.yml`)**: Scans PR diffs (`--diff-base`), uploads SARIF v2.1.0 alerts to GitHub Code Scanning, posts a Markdown PR summary, and blocks merges above a configurable severity threshold.
-- **TypeScript + Next.js Interactive Dashboard (`src/`)**: Mirrors the core rule engine in TypeScript so teams can test snippets, inspect findings, and preview merge-gate decisions locally.
+A zero-dependency Python multi-language SAST, secret/entropy, and hallucinated-package pre-merge security scanner built for engineering teams to catch accidental `.env`/secret leaks, SQL/shell/XSS/SSRF injection, insecure deserialization, and unsafe AI-generated code before pull requests merge.
 
 ## Key Features
 
-1. **Hallucinated & Slopsquatted Package Detection (`PKG-001` – `PKG-008`)**
-   - Detects known LLM-hallucinated package names (`huggingface-cli-tools`, `fast-json-parser-pro`, etc.).
-   - Flags typosquatted dependencies using Levenshtein edit distance against popular PyPI and npm ecosystems (e.g., `reqeusts`, `axois`).
-   - Flags suspicious AI-generated naming patterns and unencrypted `http://` dependency URLs.
-   - Detects undeclared third-party imports in Python (via `ast`) and JS/TS compared against `requirements.txt`, `pyproject.toml`, and `package.json`.
-   - Optional `--online` flag verifies unknown packages against live PyPI and npm registry APIs.
-2. **Hardcoded Secret & Credential Detection (`SEC-001` – `SEC-008`)**
-   - Detects AWS keys, GitHub PATs, LLM/API `sk-` tokens, Google API keys, Slack tokens, PEM private keys, and database URIs with embedded passwords.
-   - Uses Shannon entropy filtering for generic secret assignments while ignoring obvious placeholders.
-   - Redacts matched secrets in output (`ghp_...abcd`) so CI logs never expose raw credentials.
-3. **Unsafe AI Code Pattern Detection (`PAT-PY-*`, `PAT-JS-*`)**
-   - Python AST checks for `eval()`/`exec()`, `os.system()`, `subprocess.*(..., shell=True)`, `pickle.loads()`, unsafe `yaml.load()`, `verify=False`, weak `md5`/`sha1`, and SQL injection via formatted `.execute()` queries.
-   - JS/TS checks for `eval()`/`new Function()`, `dangerouslySetInnerHTML`/`.innerHTML`, `child_process.exec()`, and `rejectUnauthorized: false`.
-4. **Suppression & Config**
-   - Inline `# premerge-ignore` or `// premerge-ignore` comments for intentional exceptions.
-   - Configurable `.premerge-scanner.json` (`fail_on`, `allowed_packages`, `ignore_rules`, `ignore_dirs`).
-
-## Architecture
-
-```text
-ai-code-premerge-security-scanner/
-├── premerge_scanner/           # Zero-dependency Python stdlib scanner
-│   ├── __init__.py
-│   ├── __main__.py             # `python -m premerge_scanner` entrypoint
-│   ├── cli.py                  # CLI flags, exit codes (0 pass, 1 blocked, 2 error)
-│   ├── config.py               # `.premerge-scanner.json` loader
-│   ├── models.py               # Severity, Category, Finding, ScanConfig, ScanResult
-│   ├── reporters.py            # text, json, sarif (v2.1.0), markdown formatters
-│   ├── scanner.py              # File discovery, git diff integration, orchestration
-│   └── detectors/
-│       ├── packages.py         # Hallucinated packages, typosquatting, undeclared imports
-│       ├── secrets.py          # Provider regexes, Shannon entropy, secret masking
-│       └── patterns.py         # Python AST + JS/TS unsafe code detectors
-├── src/                        # TypeScript + Next.js starter dashboard
-│   ├── lib/
-│   │   ├── rules.ts            # Shared TypeScript rule definitions
-│   │   └── scanner.ts          # Browser/Node-compatible snippet scanner
-│   └── app/
-│       ├── layout.tsx
-│       ├── globals.css
-│       └── page.tsx            # Interactive Pre-Merge Security Gate UI
-├── .github/workflows/
-│   └── premerge-security-scan.yml
-├── tests/                      # Python unittest suite
-├── .premerge-scanner.json
-└── pyproject.toml
-```
+1. **Secret & Shannon-Entropy Scanner (`SEC-001` – `SEC-011`)**
+   - High-precision provider rules: AWS (`AKIA`/`ASIA`), GitHub (`ghp_`/`github_pat_`), OpenAI/Anthropic (`sk-`), Google/Gemini (`AIza...`), Slack (`xox...`), Telegram Bot tokens, WhatsApp/Meta Bearer tokens (`EAA...`), PEM private keys, and Postgres/MySQL/Mongo/Redis URIs with embedded passwords.
+   - Committed `.env` file detection (`SEC-011`) while allowing sanitized `.env.example` / `.env.sample` / `.env.template` files.
+   - Shannon entropy scoring (`SEC-008`) for generic credential assignments with placeholder filtering and automatic secret redaction in logs (`ghp_...m3N4`).
+2. **Multi-Language SAST (`PAT-PY-*`, `PAT-JS-*`, `PAT-SH-*`, `PAT-YAML-*`, `PAT-DOCKER-*`)**
+   - **Python AST (zero comment/docstring false positives)**: `eval`/`exec`, `os.system`/`os.popen`, `subprocess.*(..., shell=True)` (including aliased imports), `pickle.loads`/`marshal.loads`, `yaml.load` without `SafeLoader`, `verify=False` & `ssl._create_unverified_context()`, SQL injection in `.execute()` (f-strings, `%`, `+`, `.format()`), hardcoded `0.0.0.0` bindings, weak `md5`/`sha1`, and dynamic-host SSRF URL interpolation.
+   - **JS/TS**: `eval`/`new Function`, `dangerouslySetInnerHTML`/`.innerHTML`, `child_process.exec` (escalated to `CRITICAL` on template-literal interpolation), and `rejectUnauthorized: false`, with comment filtering.
+   - **Shell / YAML / Dockerfile**: `curl/wget | sh`, `rm -rf /`, `chmod 777`, TLS bypass flags, Kubernetes `privileged: true`, `USER root` or missing non-root `USER`, and plaintext `ADD http://`.
+3. **Hallucinated & Slopsquatted Package Detection (`PKG-001` – `PKG-008`)**
+   - Detects LLM-hallucinated packages, Damerau-Levenshtein typosquatting against PyPI/npm, undeclared imports, and optional `--online` registry verification.
+4. **PR Diff Mode, SARIF 2.1.0, Markdown PR Comments & Inline Suppression**
+   - `--diff-base origin/main` scans only PR-modified files.
+   - `--format sarif` outputs GitHub Code Scanning SARIF v2.1.0; `--format markdown` outputs a PR comment table; `--fail-on critical|high|medium|low|none` enforces CI exit-code gates (`0` pass, `1` blocked, `2` error).
+   - Inline suppressions: `# sentinel-ignore`, `# nosec`, `# premerge-ignore` (plus `//` variants and rule-scoped `# sentinel-ignore[PAT-PY-001]`).
 
 ## Installation & Quick Start
 
-### Python CLI (Zero Dependencies)
-
-Requires **Python 3.11+**. No `pip install` needed:
+Requires **Python 3.11+** with zero third-party runtime dependencies:
 
 ```bash
 # Scan the current repository
 python -m premerge_scanner .
 
-# Scan only files changed in a PR relative to main, failing on high or critical findings
+# Diff-aware PR scan failing on high or critical findings
 python -m premerge_scanner . --diff-base origin/main --fail-on high
 
-# Output SARIF v2.1.0 for GitHub Code Scanning
+# Generate SARIF 2.1.0 for GitHub Code Scanning
 python -m premerge_scanner . --format sarif --output premerge-results.sarif
 
-# Output Markdown summary for PR comments
+# Generate GitHub PR Markdown comment
 python -m premerge_scanner . --format markdown
 
-# Enable live PyPI / npm registry checks for unknown packages
-python -m premerge_scanner . --online
-```
-
-Optional editable install for the `premerge-scan` console script:
-
-```bash
+# Optional editable install for the `premerge-scan` console script
 pip install -e .
 premerge-scan . --format json
 ```
 
-### Next.js / TypeScript Dashboard (Optional UI)
+## Development & Testing
 
 ```bash
-npm install
-npm run dev
-```
-
-Open `http://localhost:3000` to test AI-generated Python, TypeScript, and `requirements.txt` snippets interactively.
-
-## Running Tests
-
-```bash
-python -m unittest discover -s tests -v
+pip install -e ".[dev]"
+ruff check premerge_scanner tests
+pytest -v
 ```
 
 ## License
