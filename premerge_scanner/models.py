@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 
-class Severity(str, Enum):
+class Severity(StrEnum):
     """Finding severity ordered from lowest to highest impact."""
 
     INFO = "info"
@@ -48,7 +48,7 @@ class Severity(str, Enum):
         return self.rank < other.rank
 
 
-class Category(str, Enum):
+class Category(StrEnum):
     """Security finding categories targeting AI-generated code risks."""
 
     HALLUCINATED_PACKAGE = "hallucinated_package"
