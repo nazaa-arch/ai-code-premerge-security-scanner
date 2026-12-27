@@ -12,4 +12,4 @@ __all__ = [
     "scan_paths",
 ]
 
-__version__ = "0.2.0"
+__version__ = "1.0.0"

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ai-code-premerge-security-scanner"
-version = "0.2.0"
+version = "1.0.0"
 description = "Multi-language pre-merge SAST, secret/entropy, and hallucinated-package security scanner for AI-generated code."
 readme = "README.md"
 requires-python = ">=3.11"
